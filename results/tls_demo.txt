@@ -1,0 +1,37 @@
+== 1. build the PKI
+root CA Demo PQ Root (mldsa87) created in $W/root
+intermediate CA Demo PQ Issuing CA (mldsa65) created in $W/sub
+issued serial ace0d5eb332c5e9a7b9be51685335b0e738a247 -> $W/www.cert.pem
+   root/ca.cert.pem    7493 bytes DER  (ML-DSA-87)
+   sub/ca.cert.pem     6893 bytes DER  (ML-DSA-65)
+   www.cert.pem        4951 bytes DER  (ML-DSA-44)
+== 2. OCSP responder (pqca) <- openssl ocsp client
+OCSP responder for Demo PQ Issuing CA on http://127.0.0.1:18888/
+   Response verify OK
+   $W/www.cert.pem: good
+   	This Update: Dec 15 20:30:19 2026 GMT
+   	Next Update: Dec 15 21:30:19 2026 GMT
+== 3. TLS 1.3 handshake, certificate good
+   Cert Status: good
+   Peer signature type: mldsa44
+   Negotiated TLS1.3 group: X25519MLKEM768
+   Verification: OK
+   Verify return code: 0 (ok)
+   Verify return code: 0 (ok)
+   Verify return code: 0 (ok)
+== 4. revoke serial 0ACE0D5EB332C5E9A7B9BE51685335B0E738A247 and staple a fresh response
+revoked 0ACE0D5EB332C5E9A7B9BE51685335B0E738A247
+   Response verify OK
+   $W/www.cert.pem: revoked
+   	This Update: Dec 15 20:30:20 2026 GMT
+   	Next Update: Dec 15 21:30:20 2026 GMT
+   	Reason: keyCompromise
+   	Revocation Time: Dec 15 20:30:20 2026 GMT
+   Cert Status: revoked
+   Peer signature type: mldsa44
+   Negotiated TLS1.3 group: X25519MLKEM768
+   Verification: OK
+   Verify return code: 0 (ok)
+== 5. enforce revocation in the relying party
+   CRL check:  FAIL [revoked] CN=www.example.test serial ace0d5eb332c5e9a7b9be51685335b0e738a247
+   OCSP check: revoked
