@@ -1,11 +1,12 @@
 import datetime as dt
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from cryptography import x509
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 
-from pqca import algs, validate
+from pqca import algs, cli, validate
 from pqca.ca import FIDO_AAGUID_OID, CertificateAuthority, PolicyError
 
 
@@ -124,6 +125,46 @@ def test_revoke_and_crl(pki):
     assert validate.validate(good, [sub.cert], [root.cert], **kw).ok
     r = validate.validate(bad, [sub.cert], [root.cert], **kw)
     assert r.error == "revoked"
+
+
+def test_concurrent_issuance_records_every_certificate(pki):
+    """A certificate that is missing from the database can never be revoked."""
+    _, sub = pki
+    key = algs.generate_key("p256").public_key()
+
+    def issue(i):
+        return CertificateAuthority.load(sub.dir).issue(key, "tls-client", f"client-{i}")
+
+    with ThreadPoolExecutor(8) as pool:
+        certs = list(pool.map(issue, range(40)))
+    assert [c for c in certs if sub.status(c.serial_number) is None] == []
+
+
+def test_refused_sub_ca_leaves_no_record(pki):
+    root, sub = pki
+    before = root._db()
+    with pytest.raises(FileExistsError):
+        root.create_intermediate(sub.dir, "Again", "p256")
+    assert root._db() == before
+
+
+def test_cli_issues_fido_attestation(pki, tmp_path):
+    _, sub = pki
+    key = algs.generate_key("p256")
+    csr = (x509.CertificateSigningRequestBuilder()
+           .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Demo Key")]))
+           .sign(key, algs.sign_hash_for(key)))
+    (tmp_path / "csr.pem").write_bytes(csr.public_bytes(cli.PEM))
+    options = ["--profile", "fido-attestation", "--org", "Demo Corp", "--country", "TW",
+               "--aaguid", "00010203-0405-0607-0809-0a0b0c0d0e0f"]
+    a, b = str(tmp_path / "a"), str(tmp_path / "b")
+    assert cli.main(["issue", str(sub.dir), "--cn", "Demo Key", "--out", a, *options]) == 0
+    assert cli.main(["sign-csr", str(sub.dir), "--csr", str(tmp_path / "csr.pem"),
+                     "--out", b, *options]) == 0
+    for path in (a + ".cert.pem", b):
+        cert = cli._load_certs(path)[0]
+        ext = cert.extensions.get_extension_for_oid(FIDO_AAGUID_OID)
+        assert ext.value.value == b"\x04\x10" + bytes(range(16))
 
 
 def test_load_round_trip(pki):

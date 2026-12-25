@@ -8,8 +8,8 @@ differentially against OpenSSL 3.6 and used in a real TLS 1.3 handshake.
 
 | | |
 |---|---|
-| Differential test vs `openssl verify` (OpenSSL 3.6.3) | **180 / 180** scenarios same verdict *and* same failure category (30 good/broken chains × 6 algorithm hierarchies) — [results/differential.md](results/differential.md) |
-| Unit tests | 82 passing (`pytest`) |
+| Differential test vs `openssl verify` (OpenSSL 3.6.3) | **192 / 192** scenarios same verdict *and* same failure category (32 good/broken chains × 6 algorithm hierarchies) — [results/differential.md](results/differential.md) |
+| Unit tests | 90 passing (`pytest`) |
 | Interop | OpenSSL's `openssl ocsp` client verifies responses signed by pqca with ML-DSA-65; `openssl s_server`/`s_client` complete TLS 1.3 with an ML-DSA-44 leaf, X25519MLKEM768 key exchange and a stapled OCSP response — [results/tls_demo.txt](results/tls_demo.txt) |
 | Size cost | An ML-DSA-65 TLS chain (leaf + issuing CA) is **11,095 B, 13.1×** ECDSA P-256 (844 B) — [results/sizes.md](results/sizes.md) |
 
@@ -39,20 +39,20 @@ ML-DSA-44/65/87, freely mixed across levels. Issuance policy is enforced, not as
 - pathLen is enforced when creating sub-CAs; dNSName name constraints are enforced at
   issuance as well as at validation
 - validity never outlives the issuing CA; RSA < 2048 and malformed DNS names are refused
-- revocation database, CRLs with reason codes, OCSP responder (`pqca/ocsp.py`) with nonce echo
+- revocation database (file-locked, so parallel `issue` runs lose nothing), CRLs with reason codes, OCSP responder (`pqca/ocsp.py`) with nonce echo
 
-**Validator (`pqca/validate.py`)** — path building with backtracking (AKI/SKI aware), then:
+**Validator (`pqca/validate.py`)** — path building with backtracking (AKI/SKI aware, at most 100 issuers tried), then:
 signatures, validity (anchor included), basicConstraints/keyUsage, pathLen, unknown critical
 extensions, name constraints (permitted/excluded), EKU of leaf and CAs, hostname (RFC 6125
-wildcards, no CN fallback), CRL revocation. Failures return a category
+wildcards, no CN fallback), revocation by the newest valid CRL. Failures return a category
 (`expired`, `path_length`, `revoked`, …) so they can be compared with OpenSSL's error codes.
 
-Not implemented, refused when critical: certificate policies, policy constraints/mappings,
-non-DNS name constraints. CA keys are stored unencrypted — this is a demo, not an HSM.
+Not implemented: certificate policies and policy constraints/mappings (refused when critical),
+non-DNS name constraints (always refused). CA keys are stored unencrypted — this is a demo, not an HSM.
 
 ## How it was tested
 
-1. **Differential testing** — `tests/scenarios.py` forges 30 chains per hierarchy that the CA
+1. **Differential testing** — `tests/scenarios.py` forges 32 chains per hierarchy that the CA
    itself would refuse to issue (expired at each level, `cA=FALSE`, missing keyCertSign,
    pathLen violated, unknown critical extension, wrong EKU on leaf or CA, name constraints,
    wildcard edge cases, flipped signature bit, same-name impostor issuer, revoked leaf or CA,

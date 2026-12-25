@@ -1,9 +1,9 @@
 # Differential test: pqca validator vs OpenSSL 3.6.3 9 Jun 2026 (Library: OpenSSL 3.6.3 9 Jun 2026)
 
-- scenarios: 180
-- our validator returned the expected result: 180/180
-- same accept/reject verdict as OpenSSL: 180/180
-- same verdict and same reason category: 180/180
+- scenarios: 192
+- our validator returned the expected result: 192/192
+- same accept/reject verdict as OpenSSL: 192/192
+- same verdict and same reason category: 192/192
 
 | hierarchy | scenario | expected | pqca | openssl | verdict | reason |
 |---|---|---|---|---|---|---|
@@ -23,6 +23,7 @@
 | P-256 | name constraints permit | OK | OK | OK | ✔ | ✔ |
 | P-256 | name constraints violated | name_constraints | name_constraints | 47 (name_constraints) | ✔ | ✔ |
 | P-256 | name constraints excluded | name_constraints | name_constraints | 48 (name_constraints) | ✔ | ✔ |
+| P-256 | name constraints violated by an IP address | name_constraints | name_constraints | 47 (name_constraints) | ✔ | ✔ |
 | P-256 | hostname mismatch | hostname | hostname | 62 (hostname) | ✔ | ✔ |
 | P-256 | wildcard matches one label | OK | OK | OK | ✔ | ✔ |
 | P-256 | wildcard does not match two labels | hostname | hostname | 62 (hostname) | ✔ | ✔ |
@@ -35,6 +36,7 @@
 | P-256 | CRL required but missing | crl_missing | crl_missing | 3 (crl_missing) | ✔ | ✔ |
 | P-256 | CRL signed by wrong key | crl_missing | crl_missing | 3 (crl_missing) | ✔ | ✔ |
 | P-256 | CRL expired | crl_missing | crl_missing | 12 (crl_missing) | ✔ | ✔ |
+| P-256 | revoked in the newer of two valid CRLs | revoked | revoked | 23 (revoked) | ✔ | ✔ |
 | P-256 | untrusted root | no_path | no_path | 20 (no_path) | ✔ | ✔ |
 | P-256 | missing intermediate | no_path | no_path | 20 (no_path) | ✔ | ✔ |
 | RSA-3072 | good chain | OK | OK | OK | ✔ | ✔ |
@@ -53,6 +55,7 @@
 | RSA-3072 | name constraints permit | OK | OK | OK | ✔ | ✔ |
 | RSA-3072 | name constraints violated | name_constraints | name_constraints | 47 (name_constraints) | ✔ | ✔ |
 | RSA-3072 | name constraints excluded | name_constraints | name_constraints | 48 (name_constraints) | ✔ | ✔ |
+| RSA-3072 | name constraints violated by an IP address | name_constraints | name_constraints | 47 (name_constraints) | ✔ | ✔ |
 | RSA-3072 | hostname mismatch | hostname | hostname | 62 (hostname) | ✔ | ✔ |
 | RSA-3072 | wildcard matches one label | OK | OK | OK | ✔ | ✔ |
 | RSA-3072 | wildcard does not match two labels | hostname | hostname | 62 (hostname) | ✔ | ✔ |
@@ -65,6 +68,7 @@
 | RSA-3072 | CRL required but missing | crl_missing | crl_missing | 3 (crl_missing) | ✔ | ✔ |
 | RSA-3072 | CRL signed by wrong key | crl_missing | crl_missing | 3 (crl_missing) | ✔ | ✔ |
 | RSA-3072 | CRL expired | crl_missing | crl_missing | 12 (crl_missing) | ✔ | ✔ |
+| RSA-3072 | revoked in the newer of two valid CRLs | revoked | revoked | 23 (revoked) | ✔ | ✔ |
 | RSA-3072 | untrusted root | no_path | no_path | 20 (no_path) | ✔ | ✔ |
 | RSA-3072 | missing intermediate | no_path | no_path | 20 (no_path) | ✔ | ✔ |
 | ML-DSA-44 | good chain | OK | OK | OK | ✔ | ✔ |
@@ -83,6 +87,7 @@
 | ML-DSA-44 | name constraints permit | OK | OK | OK | ✔ | ✔ |
 | ML-DSA-44 | name constraints violated | name_constraints | name_constraints | 47 (name_constraints) | ✔ | ✔ |
 | ML-DSA-44 | name constraints excluded | name_constraints | name_constraints | 48 (name_constraints) | ✔ | ✔ |
+| ML-DSA-44 | name constraints violated by an IP address | name_constraints | name_constraints | 47 (name_constraints) | ✔ | ✔ |
 | ML-DSA-44 | hostname mismatch | hostname | hostname | 62 (hostname) | ✔ | ✔ |
 | ML-DSA-44 | wildcard matches one label | OK | OK | OK | ✔ | ✔ |
 | ML-DSA-44 | wildcard does not match two labels | hostname | hostname | 62 (hostname) | ✔ | ✔ |
@@ -95,6 +100,7 @@
 | ML-DSA-44 | CRL required but missing | crl_missing | crl_missing | 3 (crl_missing) | ✔ | ✔ |
 | ML-DSA-44 | CRL signed by wrong key | crl_missing | crl_missing | 3 (crl_missing) | ✔ | ✔ |
 | ML-DSA-44 | CRL expired | crl_missing | crl_missing | 12 (crl_missing) | ✔ | ✔ |
+| ML-DSA-44 | revoked in the newer of two valid CRLs | revoked | revoked | 23 (revoked) | ✔ | ✔ |
 | ML-DSA-44 | untrusted root | no_path | no_path | 20 (no_path) | ✔ | ✔ |
 | ML-DSA-44 | missing intermediate | no_path | no_path | 20 (no_path) | ✔ | ✔ |
 | ML-DSA-65 | good chain | OK | OK | OK | ✔ | ✔ |
@@ -113,6 +119,7 @@
 | ML-DSA-65 | name constraints permit | OK | OK | OK | ✔ | ✔ |
 | ML-DSA-65 | name constraints violated | name_constraints | name_constraints | 47 (name_constraints) | ✔ | ✔ |
 | ML-DSA-65 | name constraints excluded | name_constraints | name_constraints | 48 (name_constraints) | ✔ | ✔ |
+| ML-DSA-65 | name constraints violated by an IP address | name_constraints | name_constraints | 47 (name_constraints) | ✔ | ✔ |
 | ML-DSA-65 | hostname mismatch | hostname | hostname | 62 (hostname) | ✔ | ✔ |
 | ML-DSA-65 | wildcard matches one label | OK | OK | OK | ✔ | ✔ |
 | ML-DSA-65 | wildcard does not match two labels | hostname | hostname | 62 (hostname) | ✔ | ✔ |
@@ -125,6 +132,7 @@
 | ML-DSA-65 | CRL required but missing | crl_missing | crl_missing | 3 (crl_missing) | ✔ | ✔ |
 | ML-DSA-65 | CRL signed by wrong key | crl_missing | crl_missing | 3 (crl_missing) | ✔ | ✔ |
 | ML-DSA-65 | CRL expired | crl_missing | crl_missing | 12 (crl_missing) | ✔ | ✔ |
+| ML-DSA-65 | revoked in the newer of two valid CRLs | revoked | revoked | 23 (revoked) | ✔ | ✔ |
 | ML-DSA-65 | untrusted root | no_path | no_path | 20 (no_path) | ✔ | ✔ |
 | ML-DSA-65 | missing intermediate | no_path | no_path | 20 (no_path) | ✔ | ✔ |
 | ML-DSA-87 | good chain | OK | OK | OK | ✔ | ✔ |
@@ -143,6 +151,7 @@
 | ML-DSA-87 | name constraints permit | OK | OK | OK | ✔ | ✔ |
 | ML-DSA-87 | name constraints violated | name_constraints | name_constraints | 47 (name_constraints) | ✔ | ✔ |
 | ML-DSA-87 | name constraints excluded | name_constraints | name_constraints | 48 (name_constraints) | ✔ | ✔ |
+| ML-DSA-87 | name constraints violated by an IP address | name_constraints | name_constraints | 47 (name_constraints) | ✔ | ✔ |
 | ML-DSA-87 | hostname mismatch | hostname | hostname | 62 (hostname) | ✔ | ✔ |
 | ML-DSA-87 | wildcard matches one label | OK | OK | OK | ✔ | ✔ |
 | ML-DSA-87 | wildcard does not match two labels | hostname | hostname | 62 (hostname) | ✔ | ✔ |
@@ -155,6 +164,7 @@
 | ML-DSA-87 | CRL required but missing | crl_missing | crl_missing | 3 (crl_missing) | ✔ | ✔ |
 | ML-DSA-87 | CRL signed by wrong key | crl_missing | crl_missing | 3 (crl_missing) | ✔ | ✔ |
 | ML-DSA-87 | CRL expired | crl_missing | crl_missing | 12 (crl_missing) | ✔ | ✔ |
+| ML-DSA-87 | revoked in the newer of two valid CRLs | revoked | revoked | 23 (revoked) | ✔ | ✔ |
 | ML-DSA-87 | untrusted root | no_path | no_path | 20 (no_path) | ✔ | ✔ |
 | ML-DSA-87 | missing intermediate | no_path | no_path | 20 (no_path) | ✔ | ✔ |
 | mixed (ML-DSA-87 root, P-256 CA, RSA leaf) | good chain | OK | OK | OK | ✔ | ✔ |
@@ -173,6 +183,7 @@
 | mixed (ML-DSA-87 root, P-256 CA, RSA leaf) | name constraints permit | OK | OK | OK | ✔ | ✔ |
 | mixed (ML-DSA-87 root, P-256 CA, RSA leaf) | name constraints violated | name_constraints | name_constraints | 47 (name_constraints) | ✔ | ✔ |
 | mixed (ML-DSA-87 root, P-256 CA, RSA leaf) | name constraints excluded | name_constraints | name_constraints | 48 (name_constraints) | ✔ | ✔ |
+| mixed (ML-DSA-87 root, P-256 CA, RSA leaf) | name constraints violated by an IP address | name_constraints | name_constraints | 47 (name_constraints) | ✔ | ✔ |
 | mixed (ML-DSA-87 root, P-256 CA, RSA leaf) | hostname mismatch | hostname | hostname | 62 (hostname) | ✔ | ✔ |
 | mixed (ML-DSA-87 root, P-256 CA, RSA leaf) | wildcard matches one label | OK | OK | OK | ✔ | ✔ |
 | mixed (ML-DSA-87 root, P-256 CA, RSA leaf) | wildcard does not match two labels | hostname | hostname | 62 (hostname) | ✔ | ✔ |
@@ -185,5 +196,6 @@
 | mixed (ML-DSA-87 root, P-256 CA, RSA leaf) | CRL required but missing | crl_missing | crl_missing | 3 (crl_missing) | ✔ | ✔ |
 | mixed (ML-DSA-87 root, P-256 CA, RSA leaf) | CRL signed by wrong key | crl_missing | crl_missing | 3 (crl_missing) | ✔ | ✔ |
 | mixed (ML-DSA-87 root, P-256 CA, RSA leaf) | CRL expired | crl_missing | crl_missing | 12 (crl_missing) | ✔ | ✔ |
+| mixed (ML-DSA-87 root, P-256 CA, RSA leaf) | revoked in the newer of two valid CRLs | revoked | revoked | 23 (revoked) | ✔ | ✔ |
 | mixed (ML-DSA-87 root, P-256 CA, RSA leaf) | untrusted root | no_path | no_path | 20 (no_path) | ✔ | ✔ |
 | mixed (ML-DSA-87 root, P-256 CA, RSA leaf) | missing intermediate | no_path | no_path | 20 (no_path) | ✔ | ✔ |

@@ -7,6 +7,7 @@ Every scenario says what our validator must answer (an error code, or None for O
 from __future__ import annotations
 
 import datetime as dt
+import ipaddress
 from dataclasses import dataclass, field
 
 from cryptography import x509
@@ -20,6 +21,10 @@ DAY = dt.timedelta(days=1)
 
 def name(cn):
     return x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, cn)])
+
+
+def _general_name(n):
+    return n if isinstance(n, x509.GeneralName) else x509.DNSName(n)
 
 
 def forge(subject, pub, issuer_name, issuer_key, *, ca=None, path_len=None, ku="auto",
@@ -41,13 +46,13 @@ def forge(subject, pub, issuer_name, issuer_key, *, ca=None, path_len=None, ku="
     if eku:
         b = b.add_extension(x509.ExtendedKeyUsage(eku), critical=False)
     if sans:
-        b = b.add_extension(x509.SubjectAlternativeName([x509.DNSName(s) for s in sans]),
+        b = b.add_extension(x509.SubjectAlternativeName([_general_name(s) for s in sans]),
                             critical=False)
     if nc:
         permitted, excluded = nc
         b = b.add_extension(x509.NameConstraints(
-            permitted_subtrees=[x509.DNSName(d) for d in permitted] or None,
-            excluded_subtrees=[x509.DNSName(d) for d in excluded] or None), critical=True)
+            permitted_subtrees=[_general_name(d) for d in permitted] or None,
+            excluded_subtrees=[_general_name(d) for d in excluded] or None), critical=True)
     if crit_unknown:
         b = b.add_extension(x509.UnrecognizedExtension(
             ObjectIdentifier("1.3.6.1.4.1.99999.1"), b"\x05\x00"), critical=True)
@@ -154,6 +159,10 @@ def build(alg: str, leaf_alg: str | None = None, int_alg: str | None = None) -> 
     S.append(Scenario("name constraints excluded",
                       leaf(), [inter_with(nc=([], ["www.example.test"]))], [root],
                       "name_constraints"))
+    ip_net = x509.IPAddress(ipaddress.ip_network("10.0.0.0/8"))
+    S.append(Scenario("name constraints violated by an IP address",
+                      leaf(sans=HOST + [x509.IPAddress(ipaddress.ip_address("8.8.8.8"))]),
+                      [inter_with(nc=([ip_net], []))], [root], "name_constraints"))
     S.append(Scenario("hostname mismatch", good, [inter], [root], "hostname",
                       hostname="mail.example.test"))
     wild = leaf(sans=["*.example.test"])
@@ -183,6 +192,9 @@ def build(alg: str, leaf_alg: str | None = None, int_alg: str | None = None) -> 
     S.append(Scenario("CRL expired", good, [inter], [root], "crl_missing",
                       crls=[crl(I, ik, last=NOW - 9 * DAY, nxt=NOW - DAY), crl(R, rk)],
                       require_revocation=True))
+    S.append(Scenario("revoked in the newer of two valid CRLs", good, [inter], [root], "revoked",
+                      crls=[crl(I, ik, last=NOW - 2 * DAY), crl(I, ik, [good.serial_number]),
+                            crl(R, rk)], require_revocation=True))
     ok_ = algs.generate_key(alg)
     S.append(Scenario("untrusted root", good, [inter],
                       [forge("Root", ok_.public_key(), R, ok_, ca=True)], "no_path"))

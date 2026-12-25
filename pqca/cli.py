@@ -3,6 +3,7 @@
   init-root      DIR --cn NAME --alg ALG
   init-sub       DIR --parent PARENT_DIR --cn NAME --alg ALG [--permit-dns example.com]
   issue          CA_DIR --profile P --cn NAME [--san host]... --alg ALG --out PREFIX
+                 (fido-attestation also needs --org O --country C, and takes --aaguid)
   sign-csr       CA_DIR --csr FILE --profile P --out CERT
   revoke         CA_DIR SERIAL_HEX [--reason R]
   gen-crl        CA_DIR
@@ -14,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+import uuid
 from pathlib import Path
 
 from cryptography import x509
@@ -27,6 +29,10 @@ PEM = serialization.Encoding.PEM
 
 def _load_certs(path) -> list[x509.Certificate]:
     return x509.load_pem_x509_certificates(Path(path).read_bytes())
+
+
+def aaguid(text: str) -> bytes:
+    return uuid.UUID(text).bytes
 
 
 def main(argv=None) -> int:
@@ -55,6 +61,9 @@ def main(argv=None) -> int:
     s.add_argument("ca"); s.add_argument("--csr", required=True)
     s.add_argument("--profile", choices=PROFILES, required=True)
     s.add_argument("--days", type=int, default=90); s.add_argument("--out", required=True)
+
+    for s in (sub.choices["issue"], sub.choices["sign-csr"]):
+        s.add_argument("--org"); s.add_argument("--country"); s.add_argument("--aaguid", type=aaguid)
 
     s = sub.add_parser("revoke")
     s.add_argument("ca"); s.add_argument("serial")
@@ -93,7 +102,8 @@ def _run(a) -> int:
     elif a.cmd == "issue":
         ca = CertificateAuthority.load(a.ca)
         key = algs.generate_key(a.alg)
-        cert = ca.issue(key.public_key(), a.profile, a.cn, sans=a.san, days=a.days)
+        cert = ca.issue(key.public_key(), a.profile, a.cn, sans=a.san, days=a.days,
+                        org=a.org, country=a.country, aaguid=a.aaguid)
         Path(a.out + ".key.pem").write_bytes(algs.key_to_pem(key))
         Path(a.out + ".key.pem").chmod(0o600)
         Path(a.out + ".cert.pem").write_bytes(cert.public_bytes(PEM))
@@ -103,7 +113,8 @@ def _run(a) -> int:
     elif a.cmd == "sign-csr":
         ca = CertificateAuthority.load(a.ca)
         csr = x509.load_pem_x509_csr(Path(a.csr).read_bytes())
-        cert = ca.issue_from_csr(csr, a.profile, a.days)
+        cert = ca.issue_from_csr(csr, a.profile, a.days,
+                                 org=a.org, country=a.country, aaguid=a.aaguid)
         Path(a.out).write_bytes(cert.public_bytes(PEM))
         print(f"issued serial {cert.serial_number:x} -> {a.out}")
     elif a.cmd == "revoke":

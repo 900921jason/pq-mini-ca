@@ -13,7 +13,8 @@ What is checked, for every path candidate from the leaf to a trust anchor:
   * revocation via CRLs, when CRLs are supplied or revocation checking is required
 
 Not implemented (and refused rather than silently ignored when critical): certificate
-policies, policy mappings/constraints, inhibitAnyPolicy, non-DNS name constraints.
+policies, policy mappings/constraints, inhibitAnyPolicy. Non-DNS name constraints are not
+implemented either and are always refused.
 """
 from __future__ import annotations
 
@@ -29,6 +30,7 @@ from cryptography.x509.oid import ExtendedKeyUsageOID, ExtensionOID
 from .ca import dns_in_subtree
 
 MAX_DEPTH = 8
+MAX_STEPS = 100  # issuers tried per validation: n CAs with the same name can be chained in n! ways
 _DER = Encoding.DER
 
 HANDLED_EXTENSIONS = {
@@ -99,6 +101,8 @@ def _candidate_paths(leaf, pool, anchors):
     """Yield every chain [leaf, ..., anchor] reachable through the pool (depth-first)."""
     anchor_set = {a.public_bytes(_DER) for a in anchors}
 
+    steps = iter(range(MAX_STEPS))
+
     def is_anchor(c):
         return c.public_bytes(_DER) in anchor_set
 
@@ -116,6 +120,8 @@ def _candidate_paths(leaf, pool, anchors):
                 continue
             if cand.subject != cur.issuer or not _keyid_matches(cur, cand):
                 continue
+            if next(steps, None) is None:
+                return
             path.append(cand)
             yield from walk(path)
             path.pop()
@@ -198,8 +204,12 @@ def _validate_path(path, at, purpose, hostname, crls, require_revocation) -> Res
         nc = _ext(path[i], x509.NameConstraints)
         if nc is None:
             continue
-        permitted = [s.value for s in (nc.permitted_subtrees or []) if isinstance(s, x509.DNSName)]
-        excluded = [s.value for s in (nc.excluded_subtrees or []) if isinstance(s, x509.DNSName)]
+        if not all(isinstance(s, x509.DNSName)
+                   for s in (nc.permitted_subtrees or []) + (nc.excluded_subtrees or [])):
+            return fail("name_constraints",
+                        f"{path[i].subject.rfc4514_string()}: only dNSName constraints are supported")
+        permitted = [s.value for s in nc.permitted_subtrees or []]
+        excluded = [s.value for s in nc.excluded_subtrees or []]
         for c in path[:i]:
             if _is_self_issued(c) and c is not path[0]:
                 continue
@@ -244,6 +254,8 @@ def _validate_path(path, at, purpose, hostname, crls, require_revocation) -> Res
 
 
 def _find_crl(crls, child, issuer, at):
+    """The newest valid CRL. An older one may still be valid but miss a later revocation."""
+    newest = None
     for crl in crls:
         if crl.issuer != child.issuer:
             continue
@@ -253,8 +265,9 @@ def _find_crl(crls, child, issuer, at):
             continue
         if crl.next_update_utc is not None and at > crl.next_update_utc:
             continue
-        return crl
-    return None
+        if newest is None or crl.last_update_utc > newest.last_update_utc:
+            newest = crl
+    return newest
 
 
 def hostname_matches(cert: x509.Certificate, hostname: str) -> bool:

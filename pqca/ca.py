@@ -6,12 +6,15 @@ Layout of a CA directory:
     ca.cert.pem    CA certificate
     chain.pem      CA certificate followed by its issuers, up to the root
     db.json        every certificate this CA issued, with revocation status
+    db.lock        held while db.json is being changed
     certs/         issued certificates, one PEM per serial
     crl.pem        latest CRL (after `gen_crl`)
 """
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
+import fcntl
 import ipaddress
 import json
 import re
@@ -112,6 +115,7 @@ class CertificateAuthority:
                             path_len: int | None = 0,
                             permitted_dns: list[str] | None = None) -> "CertificateAuthority":
         """Issue a subordinate CA certificate from this CA."""
+        self._require_unused(directory)  # before the certificate is signed and recorded
         if self.info.path_len is not None:
             if self.info.path_len < 1:
                 raise PolicyError(f"{self.info.name} has pathLen {self.info.path_len}: "
@@ -164,11 +168,15 @@ class CertificateAuthority:
             builder = builder.add_extension(name_constraints, critical=True)
         return builder
 
+    @staticmethod
+    def _require_unused(directory) -> None:
+        if (Path(directory) / "ca.json").exists():
+            raise FileExistsError(f"{directory} already contains a CA")
+
     @classmethod
     def _save_new(cls, directory, key, cert, chain, info: CAInfo) -> "CertificateAuthority":
+        cls._require_unused(directory)
         d = Path(directory)
-        if (d / "ca.json").exists():
-            raise FileExistsError(f"{d} already contains a CA")
         (d / "certs").mkdir(parents=True, exist_ok=True)
         (d / "ca.key.pem").write_bytes(algs.key_to_pem(key))
         (d / "ca.key.pem").chmod(0o600)
@@ -272,9 +280,10 @@ class CertificateAuthority:
         return cert
 
     def issue_from_csr(self, csr: x509.CertificateSigningRequest, profile: str,
-                       days: int = 90) -> x509.Certificate:
+                       days: int = 90, **fields) -> x509.Certificate:
         """Issue from a CSR. Only the key and the requested names are taken from the CSR;
-        every other extension is set by the profile, never copied from the request."""
+        every other extension is set by the profile, never copied from the request.
+        `fields` (org, country, aaguid) come from the operator, as in issue()."""
         if not csr.is_signature_valid:
             raise PolicyError("CSR signature does not verify (proof of possession failed)")
         cns = csr.subject.get_attributes_for_oid(NameOID.COMMON_NAME)
@@ -287,7 +296,7 @@ class CertificateAuthority:
             sans += [str(v) for v in ext.get_values_for_type(x509.IPAddress)]
         except x509.ExtensionNotFound:
             pass
-        return self.issue(csr.public_key(), profile, cns[0].value, sans=sans, days=days)
+        return self.issue(csr.public_key(), profile, cns[0].value, sans=sans, days=days, **fields)
 
     def _check_name_constraints(self, san_values) -> None:
         """Refuse to issue names that our own CA certificate (or an issuer above it) excludes."""
@@ -310,24 +319,29 @@ class CertificateAuthority:
     def _db(self) -> dict:
         return json.loads((self.dir / "db.json").read_text())
 
-    def _save_db(self, db: dict) -> None:
-        tmp = self.dir / "db.json.tmp"
-        tmp.write_text(json.dumps(db, indent=2))
-        tmp.replace(self.dir / "db.json")
+    @contextlib.contextmanager
+    def _edit_db(self):
+        """Read, change and save db.json while no other process or thread does the same."""
+        with open(self.dir / "db.lock", "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)  # released when the file is closed
+            db = self._db()
+            yield db
+            tmp = self.dir / "db.json.tmp"
+            tmp.write_text(json.dumps(db, indent=2))
+            tmp.replace(self.dir / "db.json")
 
     def _record(self, cert: x509.Certificate, profile: str, alg: str | None = None) -> None:
         serial = format(cert.serial_number, "x")
         (self.dir / "certs" / f"{serial}.pem").write_bytes(
             cert.public_bytes(serialization.Encoding.PEM))
-        db = self._db()
-        db[serial] = {
-            "subject": cert.subject.rfc4514_string(),
-            "profile": profile,
-            "alg": alg or algs.alg_name(cert.public_key()),
-            "not_after": cert.not_valid_after_utc.isoformat(),
-            "status": "valid",
-        }
-        self._save_db(db)
+        with self._edit_db() as db:
+            db[serial] = {
+                "subject": cert.subject.rfc4514_string(),
+                "profile": profile,
+                "alg": alg or algs.alg_name(cert.public_key()),
+                "not_after": cert.not_valid_after_utc.isoformat(),
+                "status": "valid",
+            }
 
     def get_issued(self, serial: int) -> x509.Certificate | None:
         p = self.dir / "certs" / f"{format(serial, 'x')}.pem"
@@ -339,14 +353,12 @@ class CertificateAuthority:
     def revoke(self, serial: int, reason: str = "unspecified") -> None:
         if reason not in REVOCATION_REASONS:
             raise ValueError(f"unknown reason {reason!r}")
-        db = self._db()
         key = format(serial, "x")
-        if key not in db:
-            raise KeyError(f"serial {key} was not issued by this CA")
-        if db[key]["status"] == "revoked":
-            return
-        db[key].update(status="revoked", revoked_at=_utcnow().isoformat(), reason=reason)
-        self._save_db(db)
+        with self._edit_db() as db:
+            if key not in db:
+                raise KeyError(f"serial {key} was not issued by this CA")
+            if db[key]["status"] != "revoked":
+                db[key].update(status="revoked", revoked_at=_utcnow().isoformat(), reason=reason)
 
     def gen_crl(self, hours: int = 24) -> x509.CertificateRevocationList:
         now = _utcnow()
